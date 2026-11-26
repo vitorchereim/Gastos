@@ -362,3 +362,8 @@ button.pill{min-height:28px}
 
 /* frase original do gasto */
 .g-nota{display:block;font-style:italic;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+
+/* dica do formato de fala */
+.dica{font-size:12.5px;line-height:1.45;color:var(--ink);opacity:.72;background:var(--bg);border-radius:12px;padding:8px 12px;margin:8px 0 4px}
+.dica b{color:inherit;font-weight:600}
+.dica i{font-style:italic}

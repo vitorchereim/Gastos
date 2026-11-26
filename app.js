@@ -588,7 +588,8 @@ function sheetHTML() {
   const ed = !!F.editId;
   return `<div class="grab"></div>
  <div class="sh-h"><h2>${ed ? 'Editar gasto' : 'Lançar gasto'}</h2><button class="ib" style="margin:0 -8px 0 0" data-act="fechar" aria-label="Fechar">${I.x}</button></div>
- ${ed ? '' : `<div class="livre"><textarea id="fTexto" rows="2" placeholder="Ex.: 45 no almoço e 12 no uber no cartão do pai" aria-label="Descreva o gasto em uma frase" enterkeyhint="send"></textarea>${temVoz ? `<button class="mic" data-act="mic" aria-label="Ditar">${I.mic}</button>` : ''}</div>
+ ${ed ? '' : `<div class="livre"><textarea id="fTexto" rows="2" placeholder="Ex.: 45 no almoço no cartão do pai ontem com a Isabella" aria-label="Descreva o gasto em uma frase" enterkeyhint="send"></textarea>${temVoz ? `<button class="mic" data-act="mic" aria-label="Ditar">${I.mic}</button>` : ''}</div>
+ <div class="dica"><b>Fale assim:</b> valor · o quê · como pagou · data · observação<br><span>Ex.: <i>45 no almoço no cartão do pai ontem com a Isabella</i></span></div>
  <div id="fPrev" aria-live="polite"></div><div class="ou">ou preencha</div>`}
  <div class="manual" id="fManual">
   <div class="valor"><span>R$</span><input id="fValor" inputmode="decimal" placeholder="0,00" aria-label="Valor" value="${F.valor}" autocomplete="off"></div>
@@ -1009,7 +1010,7 @@ const ACT = {
   mic(b) {
     const R = window.SpeechRecognition || window.webkitSpeechRecognition;
     try {
-      const r = new R(); r.lang = 'pt-BR'; r.interimResults = false; b.classList.add('rec');
+      const r = new R(); r.lang = 'pt-BR'; r.interimResults = false; b.classList.add('rec'); toast('Fale: valor · o quê · como pagou · data · observação');
       r.onresult = e => { $('#fTexto').value = e.results[0][0].transcript; previa(); };
       r.onerror = () => toast('Não foi possível usar o microfone');
       r.onend = () => b.classList.remove('rec'); r.start();
