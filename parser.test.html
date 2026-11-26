@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testes do interpretador de texto</title>
+<style>
+  body{font-family:-apple-system,"Segoe UI",sans-serif;margin:24px;line-height:1.4;color:#15181B;background:#fff}
+  h1{font-size:22px} #resumo{font-weight:700;margin:12px 0}
+  table{border-collapse:collapse;width:100%;font-size:14px}
+  td,th{border-bottom:1px solid #ddd;padding:6px 8px;text-align:left;vertical-align:top}
+  .ok{color:#12804C;font-weight:700} .falha{color:#CB3A30;font-weight:700} code{font-size:12px}
+</style>
+</head>
+<body>
+<h1>Testes do interpretador de texto</h1>
+<p>Abra este arquivo pelo servidor local (veja o README). "Hoje" nos testes é quarta-feira, 25/11/2026.</p>
+<div id="resumo">Rodando…</div>
+<table><thead><tr><th></th><th>Frase</th><th>Esperado</th><th>Obtido</th></tr></thead><tbody id="corpo"></tbody></table>
+<script type="module">
+import { parseFrase, parseLinhaSiri } from './js/parser.js';
+import { dadosIniciais } from './js/modelo.js';
+
+const d = dadosIniciais();
+const ctx = { hoje: '2026-11-25', formas: d.formasPagamento, origens: d.origens, categorias: d.categorias, aprendizado: { 'bar do ze': { c: 'cat-alc', t: '2026-01-01' } }, formaPadraoId: 'f-pix' };
+// cada gasto esperado: [centavos, descrição, categoria, forma de pagamento, data, parcelas]
+const g = (v, desc, cat, fp = 'f-pix', data = '2026-11-25', parc = 1) => [v, desc, 'cat-' + cat, fp, data, parc];
+const CASOS = [
+  ['45 no almoço', [g(4500, 'Almoço', 'ali')]],
+  ['45,90 padaria', [g(4590, 'Padaria', 'ali')]],
+  ['R$ 45 uber', [g(4500, 'Uber', 'tra')]],
+  ['45 reais de gasolina', [g(4500, 'Gasolina', 'tra')]],
+  ['45 e 90 na padaria', [g(4590, 'Padaria', 'ali')]],
+  ['quarenta e cinco no almoço', [g(4500, 'Almoço', 'ali')]],
+  ['cem no mercado', [g(10000, 'Mercado', 'mer')]],
+  ['mil e duzentos de aluguel', [g(120000, 'Aluguel', 'mor')]],
+  ['R$ 1.234,56 notebook', [g(123456, 'Notebook', 'ele')]],
+  ['45 no almoço e 12 no uber no cartão do pai', [g(4500, 'Almoço', 'ali', 'f-pai'), g(1200, 'Uber', 'tra', 'f-pai')]],
+  ['30 na farmácia no cartão da mãe', [g(3000, 'Farmácia', 'sau', 'f-mae')]],
+  ['20 lanche do pai', [g(2000, 'Lanche', 'ali', 'f-pai')]],
+  ['15 café da mãe; 60 mercado no débito', [g(1500, 'Café', 'ali', 'f-mae'), g(6000, 'Mercado', 'mer', 'f-deb')]],
+  ['80 cinema no crédito', [g(8000, 'Cinema', 'laz', 'f-cre')]],
+  ['25 cerveja em dinheiro', [g(2500, 'Cerveja', 'alc', 'f-din')]],
+  ['10 bala no pix', [g(1000, 'Bala', 'des', 'f-pix')]],
+  ['50 gasolina ontem', [g(5000, 'Gasolina', 'tra', 'f-pix', '2026-11-24')]],
+  ['50 gasolina anteontem', [g(5000, 'Gasolina', 'tra', 'f-pix', '2026-11-23')]],
+  ['50 gasolina dia 20', [g(5000, 'Gasolina', 'tra', 'f-pix', '2026-11-20')]],
+  ['50 gasolina dia 28', [g(5000, 'Gasolina', 'tra', 'f-pix', '2026-10-28')]],
+  ['50 gasolina sexta', [g(5000, 'Gasolina', 'tra', 'f-pix', '2026-11-20')]],
+  ['50 gasolina na terça-feira', [g(5000, 'Gasolina', 'tra', 'f-pix', '2026-11-24')]],
+  ['300 tênis em 3x no crédito', [g(30000, 'Tênis', 'com', 'f-cre', '2026-11-25', 3)]],
+  ['600 passagem 6 vezes no cartão do pai', [g(60000, 'Passagem', 'via', 'f-pai', '2026-11-25', 6)]],
+  ['uma pizza 60', [g(6000, 'Pizza', 'ali')]],
+  ['35 presente da namorada', [g(3500, 'Presente da namorada', 'nam')]],
+  ['40 corte de cabelo', [g(4000, 'Corte de cabelo', 'bel')]],
+  ['250 jogo na steam', [g(25000, 'Jogo na steam', 'jog')]],
+  ['70 bar do zé', [g(7000, 'Bar do zé', 'alc')]],
+  ['18 coisa qualquer', [[1800, 'Coisa qualquer', null, 'f-pix', '2026-11-25', 1]]],
+  ['45', [[4500, 'Gasto', null, 'f-pix', '2026-11-25', 1]]],
+  ['almoço sem valor', []],
+  ['café, pão e leite 30 no mercado', [g(3000, 'Café e pão e leite 30 no mercado'.replace(' 30', ''), 'ali')]]
+];
+
+let ok = 0;
+const corpo = document.getElementById('corpo');
+const linha = (passou, frase, esp, obt) => { const tr = document.createElement('tr'); tr.innerHTML = `<td class="${passou ? 'ok' : 'falha'}">${passou ? '✓' : '✗'}</td><td></td><td><code></code></td><td><code></code></td>`; tr.children[1].textContent = frase; tr.children[2].firstChild.textContent = esp; tr.children[3].firstChild.textContent = obt; corpo.append(tr); if (passou) ok++; };
+for (const [frase, esperado] of CASOS) {
+  const obtido = parseFrase(frase, ctx).map(p => [p.valor, p.descricao, p.categoriaId, p.formaPagamentoId, p.data, p.parcelas]);
+  const a = JSON.stringify(esperado), b = JSON.stringify(obtido);
+  linha(a === b, frase, a, b);
+}
+// linha da caixa de entrada da Siri
+const s = parseLinhaSiri('2026-11-22T17:30:00-03:00|30 na farmácia no cartão da mãe', '2026-11-25');
+const siri = JSON.stringify([s.data, s.texto]), siriEsp = JSON.stringify(['2026-11-22', '30 na farmácia no cartão da mãe']);
+linha(siri === siriEsp, 'Siri: 2026-11-22T17:30:00-03:00|30 na farmácia…', siriEsp, siri);
+
+const total = CASOS.length + 1;
+const r = document.getElementById('resumo');
+r.textContent = `${ok} de ${total} testes passaram`;
+r.className = ok === total ? 'ok' : 'falha';
+window.__testes = { ok, total };
+</script>
+</body>
+</html>
