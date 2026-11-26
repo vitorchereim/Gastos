@@ -201,7 +201,7 @@ async function importarSiri() {
     const { data, texto } = parseLinhaSiri(l, HOJE);
     const itens = parseFrase(texto, ctx(data));
     if (!itens.length) { falhas.push(texto); continue; }
-    itens.forEach(p => gastos.push(...criar({ ...p, nota: texto }).gastos));
+    itens.forEach(p => gastos.push(...criar(p).gastos));
   }
   D.importadas = D.importadas.slice(-1000);
   if (gastos.length || falhas.length) { rev++; sujo = true; }
@@ -593,7 +593,7 @@ function sheetHTML() {
  <div class="manual" id="fManual">
   <div class="valor"><span>R$</span><input id="fValor" inputmode="decimal" placeholder="0,00" aria-label="Valor" value="${F.valor}" autocomplete="off"></div>
   <input class="inp" id="fDesc" placeholder="Descrição" aria-label="Descrição" value="${esc(F.descricao)}" autocomplete="off" style="background:var(--bg)">
-  <textarea class="inp" id="fNota" rows="2" placeholder="Observação (o que você disse ou digitou)" aria-label="Observação" style="background:var(--bg);resize:vertical">${esc(F.nota || '')}</textarea>
+  <textarea class="inp" id="fNota" rows="2" placeholder="Observação (opcional)" aria-label="Observação" style="background:var(--bg);resize:vertical">${esc(F.nota || '')}</textarea>
   <span class="lbl">Categoria</span>
   <div class="chips" id="fCats">${categorias().map(c => `<button type="button" class="chip${F.cat === c.id ? ' on' : ''}" style="--cc:${c.cor}" data-act="fcat" data-v="${c.id}" aria-pressed="${F.cat === c.id}">${c.emoji} ${esc(c.nome)}</button>`).join('')}</div>
   <span class="lbl">Forma de pagamento</span>
@@ -629,7 +629,7 @@ function salvarGasto() {
   let criados = [];
   if (!F.editId && txt) {
     const ps = parseFrase(txt, ctx()); if (!ps.length) { treme(txtEl); return; }
-    criados = ps.map(p => criar({ ...p, nota: txt }));
+    criados = ps.map(criar);
   } else {
     const v = centavos($('#fValor').value); if (!v) { treme($('.valor')); $('#fValor').focus(); return; }
     const desc = $('#fDesc').value.trim(), c = F.cat || adivinharCat(desc, ctx()) || 'cat-out';
@@ -915,7 +915,7 @@ async function lancarPendente() {
   const t = PENDENTE; PENDENTE = null;
   const ps = parseFrase(t, ctx());
   if (!ps.length) { toast(`Não entendi o valor em: "${t}"`); sincronizar(); return; }
-  const criados = ps.map(p => criar({ ...p, nota: t })), gs = criados.flatMap(c => c.gastos);
+  const criados = ps.map(criar), gs = criados.flatMap(c => c.gastos);
   rev++; sujo = true; await gravarLocal(); render({ quiet: true });
   const g = gs[0];
   toast(criados.length === 1 ? `Lançado: ${fmt(g.valor)} · ${cat(g.categoriaId).nome} · ${orig(g.origemId).nome}` : `${criados.length} gastos lançados · ${fmt(soma(gs))}`,

@@ -1,6 +1,6 @@
 // Service worker: guarda os arquivos do app para funcionar offline.
 // Ao publicar uma nova versão, aumente o número abaixo para forçar a atualização do cache.
-const CACHE = 'gastos-v3';
+const CACHE = 'gastos-v4';
 const ARQUIVOS = [
   './', 'index.html', 'styles.css', 'app.js', 'config.js', 'manifest.json',
   'js/util.js', 'js/parser.js', 'js/cripto.js', 'js/banco.js', 'js/modelo.js', 'js/nuvem.js',
