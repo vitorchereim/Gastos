@@ -201,7 +201,7 @@ async function importarSiri() {
     const { data, texto } = parseLinhaSiri(l, HOJE);
     const itens = parseFrase(texto, ctx(data));
     if (!itens.length) { falhas.push(texto); continue; }
-    itens.forEach(p => gastos.push(...criar(p).gastos));
+    itens.forEach(p => gastos.push(...criar({ ...p, nota: texto }).gastos));
   }
   D.importadas = D.importadas.slice(-1000);
   if (gastos.length || falhas.length) { rev++; sujo = true; }
@@ -257,7 +257,7 @@ function gRow(g) {
   <div class="g-acts"><button class="a-edit" data-act="editar" data-id="${g.id}" aria-label="Editar ${d}">${I.edit}</button><button class="a-del" data-act="excluir" data-id="${g.id}" aria-label="Excluir ${d}">${I.trash}</button></div>
   <div class="g-in" data-act="editar" data-id="${g.id}" role="button" tabindex="0" aria-label="${d}, ${fmt(g.valor)}. Editar">
    <span class="g-emo" style="--cc:${c.cor}">${c.emoji}</span>
-   <span class="g-txt"><b>${d}</b><small>${esc(c.nome)} · ${esc(f.nome)}${fut ? ' · previsto' : ''}</small></span>
+   <span class="g-txt"><b>${d}</b><small>${esc(c.nome)} · ${esc(f.nome)}${fut ? ' · previsto' : ''}</small>${g.nota ? `<small class="g-nota">“${esc(g.nota)}”</small>` : ''}</span>
    <span class="g-val"><b>${fmt(g.valor)}</b>${otag(g.origemId)}</span>
   </div></div>`;
 }
@@ -414,7 +414,7 @@ const TELAS = {
   }
 };
 function listaCorpo() {
-  const b = norm(S.busca), all = ordena(doMes(S.mes).filter(g => (!S.cat || g.categoriaId === S.cat) && (!b || norm(g.descricao).includes(b))));
+  const b = norm(S.busca), all = ordena(doMes(S.mes).filter(g => (!S.cat || g.categoriaId === S.cat) && (!b || norm(g.descricao + ' ' + (g.nota || '')).includes(b))));
   if (!all.length) return vazio('🧾', 'Nada por aqui', S.busca || S.cat ? 'Nenhum gasto com esse filtro.' : 'Toque em + para lançar o primeiro gasto do mês.');
   const dias = {}; all.forEach(g => (dias[g.data] = dias[g.data] || []).push(g));
   return `<div class="sec"><span>${all.length} gasto${all.length === 1 ? '' : 's'}</span><b>${fmt(soma(all))}</b></div>` + Object.entries(dias).map(([d, gs]) => {
@@ -560,7 +560,7 @@ function criar(p) {
     const par = { id: uid(), descricao: p.descricao, valorParcela: vp, totalParcelas: n, primeiraData: p.data, categoriaId: c, formaPagamentoId: f.id, createdAt: t, updatedAt: t, deleted: false };
     D.parcelamentos.push(par); criado.parc = par;
     for (let i = 0; i < n; i++) {
-      const g = novoGasto({ ...base, id: `${par.id}-${i + 1}`, valor: vp, descricao: `${p.descricao} (${i + 1}/${n})`, data: diaNoMes(addMonths(mesDe(p.data), i), +p.data.slice(8)), parcelaDe: { id: par.id, n: i + 1 } });
+      const g = novoGasto({ ...base, id: `${par.id}-${i + 1}`, valor: vp, descricao: `${p.descricao} (${i + 1}/${n})`, data: diaNoMes(addMonths(mesDe(p.data), i), +p.data.slice(8)), parcelaDe: { id: par.id, n: i + 1 }, nota: p.nota || '' });
       D.gastos.push(g); criado.gastos.push(g);
     }
   } else {
@@ -569,7 +569,7 @@ function criar(p) {
       const fx = { id: uid(), descricao: p.descricao, valor: p.valor, categoriaId: c, formaPagamentoId: f.id, diaVencimento: +p.data.slice(8), ativo: true, createdAt: t, updatedAt: t, deleted: false };
       D.fixos.push(fx); criado.fixo = fx; fixoId = fx.id; id = `fx-${fx.id}-${mesDe(p.data)}`;
     }
-    const g = novoGasto({ ...base, id, valor: p.valor, descricao: p.descricao, data: p.data, fixoId });
+    const g = novoGasto({ ...base, id, valor: p.valor, descricao: p.descricao, data: p.data, fixoId, nota: p.nota || '' });
     D.gastos.push(g); criado.gastos.push(g);
   }
   return criado;
@@ -593,6 +593,7 @@ function sheetHTML() {
  <div class="manual" id="fManual">
   <div class="valor"><span>R$</span><input id="fValor" inputmode="decimal" placeholder="0,00" aria-label="Valor" value="${F.valor}" autocomplete="off"></div>
   <input class="inp" id="fDesc" placeholder="Descrição" aria-label="Descrição" value="${esc(F.descricao)}" autocomplete="off" style="background:var(--bg)">
+  <textarea class="inp" id="fNota" rows="2" placeholder="Observação (o que você disse ou digitou)" aria-label="Observação" style="background:var(--bg);resize:vertical">${esc(F.nota || '')}</textarea>
   <span class="lbl">Categoria</span>
   <div class="chips" id="fCats">${categorias().map(c => `<button type="button" class="chip${F.cat === c.id ? ' on' : ''}" style="--cc:${c.cor}" data-act="fcat" data-v="${c.id}" aria-pressed="${F.cat === c.id}">${c.emoji} ${esc(c.nome)}</button>`).join('')}</div>
   <span class="lbl">Forma de pagamento</span>
@@ -607,7 +608,7 @@ function sheetHTML() {
 function abrirGasto(g) {
   ED = null;
   const padrao = formas().some(f => f.id === D.config.formaPadraoId) ? D.config.formaPadraoId : (formas()[0] || {}).id;
-  F = g ? { editId: g.id, valor: fmtNum(g.valor), descricao: g.descricao, cat: g.categoriaId, catManual: true, fp: g.formaPagamentoId, data: g.data, parcelado: false, n: 2, fixo: false }
+  F = g ? { editId: g.id, valor: fmtNum(g.valor), descricao: g.descricao, nota: g.nota || '', cat: g.categoriaId, catManual: true, fp: g.formaPagamentoId, data: g.data, parcelado: false, n: 2, fixo: false }
     : { editId: null, valor: '', descricao: '', cat: null, catManual: false, fp: padrao, data: HOJE, parcelado: false, n: 2, fixo: false };
   sheet.innerHTML = sheetHTML(); abrirFolha();
   const alvo = $(g ? '#fValor' : '#fTexto'); try { alvo.focus({ preventScroll: true }); } catch (e) { /* sem foco */ }
@@ -628,7 +629,7 @@ function salvarGasto() {
   let criados = [];
   if (!F.editId && txt) {
     const ps = parseFrase(txt, ctx()); if (!ps.length) { treme(txtEl); return; }
-    criados = ps.map(criar);
+    criados = ps.map(p => criar({ ...p, nota: txt }));
   } else {
     const v = centavos($('#fValor').value); if (!v) { treme($('.valor')); $('#fValor').focus(); return; }
     const desc = $('#fDesc').value.trim(), c = F.cat || adivinharCat(desc, ctx()) || 'cat-out';
@@ -636,11 +637,11 @@ function salvarGasto() {
       const g = gasto(F.editId), antes = { ...g };
       // você corrigiu a categoria: o app aprende para as próximas vezes
       if (c !== g.categoriaId && desc) D.aprendizado[norm(semParcela(desc))] = { c, t: agora() };
-      Object.assign(toca(g), { valor: v, descricao: desc || cat(c).nome, categoriaId: c, formaPagamentoId: F.fp, origemId: forma(F.fp).origemId, data: F.data });
+      Object.assign(toca(g), { valor: v, descricao: desc || cat(c).nome, nota: $('#fNota').value.trim(), categoriaId: c, formaPagamentoId: F.fp, origemId: forma(F.fp).origemId, data: F.data });
       fecharFolha(); mudou(); render({ quiet: true });
       toast('Gasto atualizado', () => { Object.assign(g, antes); toca(g); mudou(); render({ quiet: true }); }); return;
     }
-    criados = [criar({ valor: v, descricao: desc || cat(c).nome, categoriaId: c, formaPagamentoId: F.fp, data: F.data, parcelas: F.parcelado ? F.n : 1, fixo: F.fixo })];
+    criados = [criar({ valor: v, descricao: desc || cat(c).nome, nota: $('#fNota').value.trim(), categoriaId: c, formaPagamentoId: F.fp, data: F.data, parcelas: F.parcelado ? F.n : 1, fixo: F.fixo })];
   }
   fecharFolha(); mudou(); render({ quiet: true });
   const gs = criados.flatMap(c => c.gastos), um = criados.length === 1 ? criados[0] : null;
@@ -824,8 +825,8 @@ function entregarArquivo(nome, texto, tipo) {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 function gerarCSV(origemId) {
-  const linhas = [['Data', 'Descrição', 'Categoria', 'Forma de pagamento', 'Origem', 'Valor', 'Situação']];
-  ordena(vivos().filter(g => !origemId || g.origemId === origemId)).reverse().forEach(g => linhas.push([g.data.split('-').reverse().join('/'), g.descricao, cat(g.categoriaId).nome, forma(g.formaPagamentoId).nome, orig(g.origemId).nome, (g.valor / 100).toFixed(2).replace('.', ','), g.data > HOJE ? 'Previsto' : 'Lançado']));
+  const linhas = [['Data', 'Descrição', 'Categoria', 'Forma de pagamento', 'Origem', 'Valor', 'Situação', 'Observação']];
+  ordena(vivos().filter(g => !origemId || g.origemId === origemId)).reverse().forEach(g => linhas.push([g.data.split('-').reverse().join('/'), g.descricao, cat(g.categoriaId).nome, forma(g.formaPagamentoId).nome, orig(g.origemId).nome, (g.valor / 100).toFixed(2).replace('.', ','), g.data > HOJE ? 'Previsto' : 'Lançado', g.nota || '']));
   return '﻿' + linhas.map(l => l.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n'); // ";" e vírgula decimal: abre direto no Excel em português
 }
 function exportarCSV() {
@@ -898,9 +899,31 @@ function abrir(dados, k, s) {
   S.origem = forma(D.config.formaPadraoId).origemId || 'todas';
   $('#gate').classList.remove('on'); $('#gate').innerHTML = ''; $('#app').hidden = false;
   if (lancarFixos(D, HOJE)) { rev++; sujo = true; }
-  gravarLocal(); render(); sincronizar();
+  gravarLocal(); render();
+  if (PENDENTE) lancarPendente(); else sincronizar();
+}
+/* ---------- gasto vindo da Siri pela URL (?gasto=...) ---------- */
+let PENDENTE = null;
+function lerPendente() {
+  const u = new URL(location.href), t = (u.searchParams.get('gasto') || '').trim();
+  if (!u.searchParams.has('gasto')) return;
+  u.searchParams.delete('gasto');
+  history.replaceState(null, '', u.pathname + u.search + u.hash); // limpa a URL para não lançar de novo ao recarregar
+  if (t) PENDENTE = t;
+}
+async function lancarPendente() {
+  const t = PENDENTE; PENDENTE = null;
+  const ps = parseFrase(t, ctx());
+  if (!ps.length) { toast(`Não entendi o valor em: "${t}"`); sincronizar(); return; }
+  const criados = ps.map(p => criar({ ...p, nota: t })), gs = criados.flatMap(c => c.gastos);
+  rev++; sujo = true; await gravarLocal(); render({ quiet: true });
+  const g = gs[0];
+  toast(criados.length === 1 ? `Lançado: ${fmt(g.valor)} · ${cat(g.categoriaId).nome} · ${orig(g.origemId).nome}` : `${criados.length} gastos lançados · ${fmt(soma(gs))}`,
+    () => { desfazerCriados(criados); mudou(); render({ quiet: true }); });
+  sincronizar();
 }
 async function boot() {
+  lerPendente();
   aplicaTema(); aplicaModo(); montarNavegacao();
   if (window.Chart) { Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.font.size = 12; }
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) navigator.serviceWorker.register('service-worker.js').catch(e => console.warn('Service worker não registrado', e));

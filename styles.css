@@ -359,3 +359,6 @@ input[type=date].chip{font-size:16px;font-weight:500;border-color:var(--line)}
 .sync.s-local i{background:var(--ink-3)}
 .sync.s-login i{background:var(--warn)}
 button.pill{min-height:28px}
+
+/* frase original do gasto */
+.g-nota{display:block;font-style:italic;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
