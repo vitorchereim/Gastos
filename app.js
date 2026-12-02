@@ -170,11 +170,28 @@ async function sincronizar() {
     if (sujo) deNovo = true;
   } catch (e) {
     console.warn('Sincronização falhou', e);
-    setSync(e.code === 'LOGIN' ? 'login' : navigator.onLine ? 'err' : 'off');
+    if (e.code === 'LOGIN') { renovarLogin(); return; }
+    setSync(navigator.onLine ? 'err' : 'off');
   } finally {
     sincronizando = false;
     if (deNovo) { deNovo = false; clearTimeout(tSync); tSync = setTimeout(sincronizar, 800); }
   }
+}
+
+// Sessão da Microsoft expirada: renova sozinho. Primeiro em silêncio; se não der, vai ao login da Microsoft
+// uma vez por abertura do app (a conta já vem escolhida; normalmente volta sozinho em 1–2 s).
+let renovando = false;
+async function renovarLogin(forcar) {
+  if (renovando) return;
+  renovando = true;
+  try {
+    if (await nuvem.renovar(false)) { renovando = false; setTimeout(sincronizar, 300); return; }
+    let ja = false; try { ja = sessionStorage.getItem('gastos-renovou') === '1'; } catch (e) { /* sem storage */ }
+    if (!navigator.onLine || (ja && !forcar)) { setSync('login'); renovando = false; return; }
+    try { sessionStorage.setItem('gastos-renovou', '1'); if (PENDENTE) sessionStorage.setItem('gasto-pendente', PENDENTE); } catch (e) { /* sem storage */ }
+    await gravarLocal();
+    await nuvem.renovar(true);
+  } catch (e) { console.warn('Falha ao renovar o login', e); setSync('login'); renovando = false; }
 }
 
 // Pede a senha mestra usada na nuvem e devolve { k: chave, d: dados } (ou null se cancelar).
@@ -189,7 +206,19 @@ function pedirChaveRemota(env) {
 
 /* ---------- caixa de entrada da Siri (entrada.txt na pasta do app) ---------- */
 async function importarSiri() {
-  const m = await nuvem.meta('entrada.txt');
+  // Lê a caixa de entrada. Aceita "entrada.txt" e também "entrada" (sem extensão),
+  // porque alguns atalhos do iPhone gravam o arquivo sem o ".txt".
+  let res = null;
+  for (const nome of ['entrada.txt', 'entrada']) {
+    const r = await importarArquivo(nome);
+    if (!r) continue;
+    if (!res) res = { ms: [], gastos: [], falhas: [] };
+    res.ms.push({ nome, m: r.m }); res.gastos.push(...r.gastos); res.falhas.push(...r.falhas);
+  }
+  return res;
+}
+async function importarArquivo(nome) {
+  const m = await nuvem.meta(nome);
   if (!m || !m.size) return null;
   const linhas = (await nuvem.baixar(m)).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   if (!linhas.length) return null;
@@ -207,11 +236,13 @@ async function importarSiri() {
   if (gastos.length || falhas.length) { rev++; sujo = true; }
   return { m, gastos, falhas };
 }
-// Esvazia o arquivo. Se a Siri acrescentou linhas enquanto importávamos, deixa como está:
+// Esvazia os arquivos. Se a Siri acrescentou linhas enquanto importávamos, deixa como está:
 // na próxima sincronização as linhas antigas são reconhecidas e só as novas entram.
 async function limparEntrada(imp) {
-  try { await nuvem.enviar('entrada.txt', '\n', imp.m.eTag); }
-  catch (e) { if (e.code !== 'CONFLITO') throw e; }
+  for (const { nome, m } of imp.ms) {
+    try { await nuvem.enviar(nome, '\n', m.eTag); }
+    catch (e) { if (e.code !== 'CONFLITO') throw e; }
+  }
 }
 function avisarSiri({ gastos, falhas }) {
   if (gastos.length) {
@@ -911,6 +942,7 @@ function lerPendente() {
   u.searchParams.delete('gasto');
   history.replaceState(null, '', u.pathname + u.search + u.hash); // limpa a URL para não lançar de novo ao recarregar
   if (t) PENDENTE = t;
+  if (!PENDENTE) { try { PENDENTE = sessionStorage.getItem('gasto-pendente') || null; sessionStorage.removeItem('gasto-pendente'); } catch (e) { /* sem storage */ } }
 }
 async function lancarPendente() {
   const t = PENDENTE; PENDENTE = null;
@@ -989,6 +1021,7 @@ const ACT = {
   async sync() {
     if (S.sync === 'sync') return;
     if (!nuvem.contaAtual()) { if (nuvem.configurado()) ACT.entrar(); else toast('Sincronização desativada: preencha o config.js'); return; }
+    if (S.sync === 'login') { renovarLogin(true); return; }
     esqueleto(); await sincronizar(); render();
   },
   entrar() { nuvem.entrar().catch(e => { console.warn(e); toast('Não foi possível abrir o login'); }); },
