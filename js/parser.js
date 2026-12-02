@@ -104,7 +104,18 @@ function parseUm(trecho, ctx, base) {
     return m;
   };
   const r = { data: null, parcelas: 1 };
-  let m;
+  let m, nota = '';
+  // Observação: tudo o que for dito DEPOIS da data ("... ontem com a Isabella" -> "com a Isabella").
+  // Sem data falada, a observação fica em branco.
+  for (const re of [/\b(?:no\s+)?dia\s+\d{1,2}\b/, /\b(?:anteontem|ontem|hoje)\b/, /\b(?:n[oa]\s+)?(?:domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira)?\b/]) {
+    const d = re.exec(pl);
+    if (d) {
+      const fimData = d.index + d[0].length;
+      nota = orig.slice(fimData).replace(/\s+/g, ' ').trim().replace(/^[,;:.\-–]+\s*/, '');
+      orig = orig.slice(0, fimData) + ' '; pl = pl.slice(0, fimData) + ' ';
+      break;
+    }
+  }
   if ((m = acha(/\b(?:em\s+)?(\d{1,2})\s*(?:x|vezes)\b/))) r.parcelas = Math.max(1, +m[1]);
   if ((m = acha(/\b(?:no\s+)?dia\s+(\d{1,2})\b/))) {
     let dt = diaNoMes(mesDe(base), +m[1]);
@@ -129,7 +140,7 @@ function parseUm(trecho, ctx, base) {
   if (so.test(d)) d = '';
   const categoriaId = adivinharCat(d, ctx);
   const cat = ctx.categorias.find(c => c.id === categoriaId);
-  return { valor, descricao: d ? d[0].toUpperCase() + d.slice(1) : (cat ? cat.nome : 'Gasto'), categoriaId, formaPagamentoId: formaId, data: r.data, parcelas: r.parcelas };
+  return { valor, descricao: d ? d[0].toUpperCase() + d.slice(1) : (cat ? cat.nome : 'Gasto'), categoriaId, formaPagamentoId: formaId, data: r.data, parcelas: r.parcelas, nota };
 }
 
 // Frase -> lista de gastos. Cada item: { valor (centavos), descricao, categoriaId (ou null), formaPagamentoId, data, parcelas }.
@@ -140,7 +151,7 @@ export function parseFrase(txt, ctx) {
   if (!itens.length) return itens;
   // Forma de pagamento ou data ditas só no último gasto valem para todos ("45 no almoço e 12 no uber no cartão do pai").
   const ult = itens[itens.length - 1];
-  for (const k of ['formaPagamentoId', 'data']) if (ult[k] && itens.slice(0, -1).every(p => !p[k])) itens.forEach(p => { p[k] = ult[k]; });
+  for (const k of ['formaPagamentoId', 'data', 'nota']) if (ult[k] && itens.slice(0, -1).every(p => !p[k])) itens.forEach(p => { p[k] = ult[k]; });
   const padrao = ctx.formas.find(f => f.id === ctx.formaPadraoId) || ctx.formas[0];
   itens.forEach(p => { p.formaPagamentoId = p.formaPagamentoId || (padrao ? padrao.id : ''); p.data = p.data || base; });
   return itens;

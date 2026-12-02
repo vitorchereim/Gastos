@@ -30,6 +30,19 @@ export function entrar() {
   if (!pca) throw erro('CONFIG', 'Preencha o clientId no config.js');
   return pca.loginRedirect({ scopes: ESCOPOS, prompt: 'select_account' });
 }
+// Renova o login quando a sessão expira (apps de página única têm sessão de ~24 h na Microsoft).
+// 1) tenta em silêncio com a sessão da Microsoft no navegador; 2) se não der, redireciona sem pedir para escolher a conta.
+export async function renovar(interativo) {
+  if (!pca || !conta) throw erro('LOGIN');
+  try {
+    const r = await pca.ssoSilent({ scopes: ESCOPOS, loginHint: conta.username });
+    if (r && r.account) { conta = r.account; pca.setActiveAccount(conta); }
+    return true;
+  } catch (e) { /* segue para o redirecionamento */ }
+  if (!interativo) return false;
+  await pca.acquireTokenRedirect({ scopes: ESCOPOS, account: conta, loginHint: conta.username });
+  return false;
+}
 export function sair() {
   const c = conta; conta = null;
   return pca.logoutRedirect({ account: c, postLogoutRedirectUri: CONFIG.redirectUri });
