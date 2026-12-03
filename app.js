@@ -44,6 +44,10 @@ const ctx = (base = HOJE) => ({ hoje: base, formas: formas(), origens: origens()
    Cálculos
    ===================================================================== */
 const vivos = () => D.gastos.filter(g => !g.deleted);
+// Gastos em "Outros" que ainda não foram revisados (nem marcados como "manter em Outros")
+const chaveDesc = g => norm(semParcela(g.descricao || ''));
+const aCategorizar = () => vivos().filter(g => g.categoriaId === 'cat-out' && !g.revisado && !(D.aprendizado[chaveDesc(g)] && D.aprendizado[chaveDesc(g)].c === 'cat-out'))
+  .sort((a, b) => (b.data || '').localeCompare(a.data || ''));
 const doMes = (key, o = S.origem) => vivos().filter(g => mesDe(g.data) === key && (o === 'todas' || g.origemId === o));
 // "feitos" = já aconteceram (data até hoje). Gastos com data futura (parcelas) contam como previstos.
 const feitos = (key, o = S.origem) => doMes(key, o).filter(g => g.data <= HOJE);
@@ -328,6 +332,7 @@ const TELAS = {
   </section>
  </div><div class="col">
   ${alertas.length ? `<div class="sec"><span>Categorias em alerta</span><span>todas as origens</span></div><section class="group stag">${alertas.map(a => `<div class="alerta"><div class="alerta-l"><span>${a.c.emoji} ${esc(a.c.nome)}</span><span class="pill ${a.p >= 100 ? 'bad' : 'warn'}">${a.p >= 100 ? (a.p > 100 ? 'Estourou ' + (a.p - 100) + '%' : 'No limite') : a.p + '% do limite'}</span></div><div class="bar ${a.p >= 100 ? 'bad' : 'warn'}"><i data-w="${Math.min(100, a.p)}"></i></div><span class="muted num">${fmt(a.t)} de ${fmt(a.c.limiteMensal)}</span></div>`).join('')}</section>` : ''}
+  ${(() => { const pend = aCategorizar(); return pend.length ? `<div class="sec"><span>A categorizar (${pend.length})</span><span>foram para Outros</span></div><section class="group stag">${pend.slice(0, 8).map(g => `<div class="acat"><div class="acat-t"><span><b>${esc(g.descricao)}</b><small>${dm(g.data)} · ${esc(forma(g.formaPagamentoId).nome)}</small></span><b class="num">${fmt(g.valor)}</b></div><div class="chips">${categorias().filter(c => c.id !== 'cat-out').map(c => `<button type="button" class="chip" style="--cc:${c.cor}" data-act="cfix" data-id="${g.id}" data-v="${c.id}">${c.emoji} ${esc(c.nome)}</button>`).join('')}<button type="button" class="chip manter" data-act="cmanter" data-id="${g.id}">Manter em Outros</button></div></div>`).join('')}</section>` : ''; })()}
   <div class="sec"><span>Últimos gastos</span>${ult.length ? '<button data-act="nav" data-v="lista" style="color:var(--ink);font-weight:700;min-height:28px">Ver todos</button>' : ''}</div>
   ${ult.length ? `<section class="group stag">${ult.map(gRow).join('')}</section>` : vazio('🧾', 'Nenhum gasto neste mês', 'Toque em + e escreva algo como "45 no almoço".')}
  </div></div>`;
@@ -1034,6 +1039,24 @@ const ACT = {
     const conta = nuvem.contaAtual();
     if (!await confirma('Apagar dados deste aparelho?', conta ? 'A cópia criptografada no OneDrive não é apagada. Mudanças ainda não sincronizadas serão perdidas.' : 'Não há conta conectada: os dados serão perdidos de vez.', 'Apagar', true)) return;
     clearTimeout(tLocal); clearTimeout(tSync); D = null; await fila; await banco.limpar(); location.reload();
+  },
+  cfix(b) {
+    const g = gasto(b.dataset.id), c = b.dataset.v; if (!g) return;
+    const k = chaveDesc(g), ant = D.aprendizado[k];
+    D.aprendizado[k] = { c, t: agora() };   // aprende: próximas compras com esse nome já entram nessa categoria
+    const mud = vivos().filter(x => x.categoriaId === 'cat-out' && !x.revisado && chaveDesc(x) === k);
+    mud.forEach(x => { toca(x).categoriaId = c; });
+    mudou(); render({ quiet: true });
+    toast(`${mud.length > 1 ? mud.length + ' gastos' : esc(g.descricao)} → ${cat(c).emoji} ${cat(c).nome}. Próximas vezes entra sozinho.`, () => {
+      mud.forEach(x => { toca(x).categoriaId = 'cat-out'; }); if (ant) D.aprendizado[k] = ant; else delete D.aprendizado[k]; mudou(); render({ quiet: true });
+    });
+  },
+  cmanter(b) {
+    const g = gasto(b.dataset.id); if (!g) return;
+    const k = chaveDesc(g), ant = D.aprendizado[k];
+    D.aprendizado[k] = { c: 'cat-out', t: agora() };   // não pergunta de novo para esse nome
+    toca(g).revisado = true; mudou(); render({ quiet: true });
+    toast(`${esc(g.descricao)} fica em Outros`, () => { toca(g).revisado = false; if (ant) D.aprendizado[k] = ant; else delete D.aprendizado[k]; mudou(); render({ quiet: true }); });
   },
   fcat(b) { F.cat = b.dataset.v; F.catManual = true; marca('#fCats', F.cat); },
   ffp(b) { F.fp = b.dataset.v; marca('#fFps', F.fp); },

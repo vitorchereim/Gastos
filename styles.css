@@ -367,3 +367,14 @@ button.pill{min-height:28px}
 .dica{font-size:12.5px;line-height:1.45;color:var(--ink);opacity:.72;background:var(--bg);border-radius:12px;padding:8px 12px;margin:8px 0 4px}
 .dica b{color:inherit;font-weight:600}
 .dica i{font-style:italic}
+
+/* A categorizar */
+.acat{padding:12px 14px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line)}
+.acat:last-child{border-bottom:0}
+.acat-t{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.acat-t span{display:flex;flex-direction:column;min-width:0}
+.acat-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acat-t small{opacity:.65;font-size:12px}
+.acat .chips{gap:6px}
+.acat .chip{min-height:34px;font-size:13px;padding:0 10px}
+.acat .chip.manter{background:transparent;border-color:var(--line);opacity:.8}
